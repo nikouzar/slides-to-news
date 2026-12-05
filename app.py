@@ -2,11 +2,12 @@
 Slides to News
 --------------
 Upload a Google Slides deck (File > Download > Microsoft PowerPoint .pptx)
-and see it laid out as a newspaper article.
+and see it laid out as a newspaper article, which you can download as a web page.
 
 Run it with:   streamlit run app.py
 """
 
+import base64
 import datetime
 import html
 
@@ -42,12 +43,21 @@ def get_slide_text(slide):
 
 
 def get_slide_images(slide):
-    """Return a list of the images on a slide, as raw bytes."""
+    """Return a list of the images on a slide, ready to put in a web page.
+
+    Each image is turned into a "data URL": the picture's bytes written as
+    text, so the picture can live inside the HTML page itself.
+    """
     images = []
     for shape in slide.shapes:
         # Picture shapes have an "image" attribute that holds the picture.
         if hasattr(shape, "image"):
-            images.append(shape.image.blob)
+            image_type = shape.image.content_type  # like "image/png"
+            # Web browsers can't show these two old Windows picture types.
+            if image_type in ["image/x-emf", "image/x-wmf"]:
+                continue
+            image_text = base64.b64encode(shape.image.blob).decode("ascii")
+            images.append(f"data:{image_type};base64,{image_text}")
     return images
 
 
@@ -55,7 +65,7 @@ def read_presentation(file):
     """Read a .pptx file and return a list of slides.
 
     Each slide is a dictionary like this:
-        {"title": "...", "text": ["paragraph", ...], "images": [bytes, ...]}
+        {"title": "...", "text": ["paragraph", ...], "images": ["data:image/png;base64,...", ...]}
     """
     presentation = Presentation(file)
     slides = []
@@ -98,8 +108,11 @@ def find_longest_sentence(slides):
 
 
 # ---------------------------------------------------------------------------
-# Part 2: Showing the newspaper page
+# Part 2: Making the newspaper page
 # ---------------------------------------------------------------------------
+# Each function here builds a piece of the page as a string of HTML.
+# The main program shows that HTML on the screen, and the Download button
+# saves the very same HTML to a file.
 
 # CSS that makes the page look like an old printed newspaper.
 # The fonts come from Google Fonts:
@@ -110,8 +123,9 @@ NEWSPAPER_STYLE = """
 <style>
 @import url('https://fonts.googleapis.com/css2?family=UnifrakturMaguntia&family=Playfair+Display:ital,wght@0,700;0,900;1,400&family=Old+Standard+TT:ital,wght@0,400;0,700;1,400&display=swap');
 
-/* Off-white paper, a little darker at the edges like old newsprint. */
-.stApp {
+/* Off-white paper, a little darker at the edges like old newsprint.
+   (.stApp is the page inside Streamlit, body is the page in the saved file.) */
+body, .stApp {
     background-color: #f3ecd9;
     background-image: radial-gradient(ellipse at center, #f7f1e1 40%, #e8dcc0 100%);
     color: #2a2520;
@@ -121,6 +135,15 @@ NEWSPAPER_STYLE = """
 }
 .main .block-container, [data-testid="stMainBlockContainer"] {
     max-width: 1100px;
+}
+body {
+    margin: 0;
+    padding: 24px;
+}
+.page {
+    max-width: 1100px;
+    margin: 0 auto;
+    container-type: inline-size;
 }
 
 /* The top strip with the volume, date and price. */
@@ -215,9 +238,10 @@ NEWSPAPER_STYLE = """
     text-align: center;
     border-top: 1px solid #1a1714;
     border-bottom: 1px solid #1a1714;
-    width: 40%;
+    width: fit-content;
+    min-width: 40%;
     margin: 12px auto 24px auto;
-    padding: 2px;
+    padding: 2px 16px;
 }
 .subhead {
     font-family: "Playfair Display", Georgia, serif;
@@ -265,126 +289,147 @@ NEWSPAPER_STYLE = """
     color: #1a1714;
 }
 
-/* A thin printed line between the columns of text.
-   (Only on wide screens: on phones the columns stack on top of each other.) */
-@media (min-width: 640px) {
-    [data-testid="stColumn"] + [data-testid="stColumn"] {
-        border-left: 1px solid #9c917b;
-        padding-left: 1em;
+/* Columns: a row of boxes side by side, with a thin printed line between them.
+   The text columns are wider than the middle column of pictures. */
+.row {
+    display: flex;
+    gap: 1em;
+    margin-bottom: 8px;
+}
+.column {
+    flex: 2;
+}
+.pictures {
+    flex: 1.5;
+}
+.column + .column {
+    border-left: 1px solid #9c917b;
+    padding-left: 1em;
+}
+/* On narrow screens (like phones) the columns stack on top of each other. */
+@container (max-width: 640px) {
+    .row {
+        flex-direction: column;
+    }
+    .column + .column {
+        border-left: none;
+        padding-left: 0;
     }
 }
 
 /* Black-and-white photos with a slightly faded, yellowed look. */
-[data-testid="stImage"] img {
+.page img {
+    width: 100%;
+    height: auto;
+    object-fit: contain;
+    margin-bottom: 8px;
     filter: grayscale(100%) sepia(25%) contrast(1.1);
     border: 1px solid #1a1714;
-    border-radius: 0;
 }
-hr {
-    border-top: 3px double #1a1714 !important;
+
+/* The double line between sections of the article. */
+.page hr {
+    border: none;
+    border-top: 3px double #1a1714;
+    margin: 24px 0;
 }
 </style>
 """
 
 
-def show_text(paragraphs, drop_cap=False):
-    """Show a list of paragraphs in newspaper style.
+def make_text_html(paragraphs, drop_cap=False):
+    """Return the HTML for a list of paragraphs.
 
     If drop_cap is True, the first paragraph starts with a big letter.
     """
+    result = ""
     for i in range(len(paragraphs)):
         style = "article"
         if drop_cap and i == 0:
             style = "article dropcap"
         # html.escape makes characters like < and > show up correctly.
         text = html.escape(paragraphs[i])
-        st.markdown(f'<div class="{style}">{text}</div>', unsafe_allow_html=True)
+        result = result + f'<div class="{style}">{text}</div>'
+    return result
 
 
-def show_message(message):
-    """Show a short message on the page in the newspaper's style."""
-    st.markdown(f'<div class="article">{message}</div>', unsafe_allow_html=True)
+def make_images_html(images):
+    """Return the HTML for a list of images."""
+    result = ""
+    for image in images:
+        result = result + f'<img src="{image}" alt="">'
+    return result
 
 
-def show_section(slide, show_title=True, drop_cap=False):
-    """Show one slide as one section of the article.
+def make_section_html(slide, show_title=True, drop_cap=False):
+    """Return the HTML for one slide as one section of the article.
 
     The text is split into a left column and a right column,
     and the slide's images go in the middle column between them.
     If show_title is False, the slide's title is left out.
     If drop_cap is True, the text starts with a big first letter.
     """
+    result = ""
     if show_title and slide["title"] != "":
-        st.markdown(f'<div class="subhead">{html.escape(slide["title"])}</div>', unsafe_allow_html=True)
+        result = result + f'<div class="subhead">{html.escape(slide["title"])}</div>'
 
     # Split the paragraphs into two halves.
     half = (len(slide["text"]) + 1) // 2
     left_text = slide["text"][:half]
     right_text = slide["text"][half:]
 
+    result = result + '<div class="row">'
+    result = result + '<div class="column">' + make_text_html(left_text, drop_cap) + '</div>'
     if len(slide["images"]) > 0:
-        left, middle, right = st.columns([2, 1.5, 2])
-        with middle:
-            for image in slide["images"]:
-                st.image(image, width="stretch")
-    else:
-        left, right = st.columns(2)
-
-    with left:
-        show_text(left_text, drop_cap)
-    with right:
-        show_text(right_text)
+        result = result + '<div class="column pictures">' + make_images_html(slide["images"]) + '</div>'
+    result = result + '<div class="column">' + make_text_html(right_text) + '</div>'
+    result = result + '</div>'
+    return result
 
 
-def show_pull_quote(quote):
-    """Show a sentence in big letters between thick lines, like a newspaper pull quote."""
-    st.markdown(
-        f'<div class="pullquote">&ldquo;{html.escape(quote)}&rdquo;</div>',
-        unsafe_allow_html=True,
-    )
+def make_pull_quote_html(quote):
+    """Return the HTML for a sentence in big letters between thick lines, like a newspaper pull quote."""
+    return f'<div class="pullquote">&ldquo;{html.escape(quote)}&rdquo;</div>'
 
 
-def show_masthead():
-    """Show the newspaper's name and the date at the top of the page."""
+def make_masthead_html():
+    """Return the HTML for the newspaper's name and the date at the top of the page."""
     today = datetime.date.today()
     long_date = today.strftime("%A, %B %d, %Y")   # like "Saturday, December 05, 2026"
     short_date = today.strftime("%a. %b. %d, %Y")  # like "Sat. Dec. 05, 2026"
 
-    st.markdown(NEWSPAPER_STYLE, unsafe_allow_html=True)
-    st.markdown(
-        '<div class="ear"><span>Vol. I &mdash; No. 1</span><span>Late Edition</span></div>',
-        unsafe_allow_html=True,
-    )
-    st.markdown('<div class="masthead-box"><div class="masthead">The Daily Slide</div></div>', unsafe_allow_html=True)
-    st.markdown('<div class="motto">&ldquo;Every Slide Tells a Story&rdquo;</div>', unsafe_allow_html=True)
-    st.markdown(
+    return (
+        '<div class="ear"><span>Vol. I &mdash; No. 1</span><span>Late Edition</span></div>'
+        '<div class="masthead-box"><div class="masthead">The Daily Slide</div></div>'
+        '<div class="motto">&ldquo;Every Slide Tells a Story&rdquo;</div>'
         '<div class="dateline-box"><div class="dateline">'
         '<span><span class="long">Established 2026</span><span class="short">Est. 2026</span></span>'
         f'<span><span class="long">{long_date}</span><span class="short">{short_date}</span></span>'
         '<span><span class="long">Price Five Cents</span><span class="short">5 Cents</span></span>'
-        '</div></div>',
-        unsafe_allow_html=True,
+        '</div></div>'
     )
 
 
-def show_article(slides, byline):
-    """Show the headline, byline and article text for the slides."""
-    # The first slide's title is the headline.
+def get_headline(slides):
+    """Return the headline: the first slide's title."""
     headline = slides[0]["title"]
     if headline == "":
         headline = "Untitled Story"
-    st.markdown(f'<div class="headline">{html.escape(headline)}</div>', unsafe_allow_html=True)
+    return headline
+
+
+def make_article_html(slides, byline):
+    """Return the HTML for the headline, byline and article text for the slides."""
+    result = f'<div class="headline">{html.escape(get_headline(slides))}</div>'
 
     # The second slide's title is a smaller subheadline under the headline.
     if len(slides) > 1 and slides[1]["title"] != "":
-        subheadline = slides[1]["title"]
-        st.markdown(f'<div class="subheadline">{html.escape(subheadline)}</div>', unsafe_allow_html=True)
+        result = result + f'<div class="subheadline">{html.escape(slides[1]["title"])}</div>'
 
-    st.markdown(f'<div class="byline">By {html.escape(byline)}</div>', unsafe_allow_html=True)
+    result = result + f'<div class="byline">By {html.escape(byline)}</div>'
 
     # The first slide's pictures (if any) go right under the headline.
-    for image in slides[0]["images"]:
-        st.image(image, width="stretch")
+    result = result + make_images_html(slides[0]["images"])
 
     # Every slide after the first becomes a section of the article.
     article_slides = slides[1:]
@@ -397,14 +442,57 @@ def show_article(slides, byline):
         if i == 0:
             # The second slide's text starts the article, with a big drop cap.
             # We leave out its title, because it is already the subheadline.
-            show_section(article_slides[i], show_title=False, drop_cap=True)
+            result = result + make_section_html(article_slides[i], show_title=False, drop_cap=True)
         else:
-            show_section(article_slides[i])
+            result = result + make_section_html(article_slides[i])
 
         if i == middle and quote != "":
-            show_pull_quote(quote)
+            result = result + make_pull_quote_html(quote)
         else:
-            st.divider()
+            result = result + '<hr>'
+    return result
+
+
+def make_html_file(page_html, title):
+    """Wrap the page in a complete HTML document that can be saved as a file."""
+    return (
+        "<!DOCTYPE html>\n"
+        '<html lang="en">\n'
+        "<head>\n"
+        '<meta charset="utf-8">\n'
+        '<meta name="viewport" content="width=device-width, initial-scale=1">\n'
+        f"<title>{html.escape(title)}</title>\n"
+        f"{NEWSPAPER_STYLE}\n"
+        "</head>\n"
+        "<body>\n"
+        f'<div class="page">{page_html}</div>\n'
+        "</body>\n"
+        "</html>\n"
+    )
+
+
+def make_file_name(headline):
+    """Turn a headline like "Robot Wins!" into a file name like "robot-wins.html"."""
+    name = ""
+    for letter in headline.lower():
+        if letter.isalnum():
+            name = name + letter
+        elif letter == " " and not name.endswith("-"):
+            name = name + "-"
+    name = name.strip("-")
+    if name == "":
+        name = "newspaper"
+    return name + ".html"
+
+
+def show_html(page_html):
+    """Show a piece of HTML on the Streamlit page."""
+    st.markdown(f'<div class="page">{page_html}</div>', unsafe_allow_html=True)
+
+
+def show_message(message):
+    """Show a short message on the page in the newspaper's style."""
+    st.markdown(f'<div class="article">{message}</div>', unsafe_allow_html=True)
 
 
 # ---------------------------------------------------------------------------
@@ -426,8 +514,9 @@ st.sidebar.write(
 )
 uploaded_file = st.sidebar.file_uploader("Upload your slides", type=["pptx"])
 
-
-show_masthead()
+# The masthead is always at the top of the page.
+st.markdown(NEWSPAPER_STYLE, unsafe_allow_html=True)
+show_html(make_masthead_html())
 
 # Only make the article once we have both a name and a file.
 if name == "":
@@ -455,4 +544,20 @@ else:
             "Add some slides and try again!"
         )
     else:
-        show_article(slides, name)
+        # Build the article once...
+        article_html = make_article_html(slides, name)
+        headline = get_headline(slides)
+
+        # ...show it on the screen under the masthead...
+        show_html(article_html)
+
+        # ...and let the user save the same page, masthead and all, as an HTML file.
+        page_html = make_masthead_html() + article_html
+        st.sidebar.write("3. Save your newspaper as a web page you can keep.")
+        st.sidebar.download_button(
+            "Download newspaper",
+            data=make_html_file(page_html, headline),
+            file_name=make_file_name(headline),
+            mime="text/html",
+            on_click="ignore",
+        )
