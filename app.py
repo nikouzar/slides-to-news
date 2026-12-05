@@ -435,9 +435,24 @@ if name == "":
 elif uploaded_file is None:
     show_message("Now upload a PowerPoint file in the sidebar to turn it into a newspaper article.")
 else:
-    slides = read_presentation(uploaded_file)
+    # Reading the file can fail if it isn't really a PowerPoint file
+    # (for example, a renamed photo or a broken download). "try" lets us
+    # catch that problem and show a friendly message instead of crashing.
+    try:
+        slides = read_presentation(uploaded_file)
+    except Exception:
+        slides = None
 
-    if len(slides) == 0:
-        st.error("That file has no slides in it.")
+    if slides is None:
+        st.error(
+            "Sorry, we couldn't read that file. Please make sure it is a PowerPoint (.pptx) file. "
+            "In Google Slides, choose **File > Download > Microsoft PowerPoint (.pptx)**, "
+            "then upload the file you get."
+        )
+    elif len(slides) == 0:
+        st.error(
+            "That PowerPoint file doesn't have any slides in it, so there's nothing to put in the paper. "
+            "Add some slides and try again!"
+        )
     else:
         show_article(slides, name)
