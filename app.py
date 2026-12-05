@@ -131,6 +131,29 @@ NEWSPAPER_STYLE = """
     border-bottom: 3px double #1a1714;
     padding: 4px 2px;
     margin-bottom: 24px;
+    white-space: nowrap;
+}
+
+/* Each part of the strip has a long and a short version.
+   When there is room we show the long one, and on narrow screens
+   (like phones, or with the sidebar open) we show the short one. */
+.dateline-box {
+    container-type: inline-size;
+}
+.short {
+    display: none;
+}
+@container (max-width: 640px) {
+    .dateline {
+        font-size: 0.7em;
+        letter-spacing: 0.03em;
+    }
+    .dateline .long {
+        display: none;
+    }
+    .dateline .short {
+        display: inline;
+    }
 }
 .headline {
     font-family: "Playfair Display", Georgia, serif;
@@ -264,7 +287,9 @@ def show_section(slide, show_title=True, drop_cap=False):
 
 def show_masthead():
     """Show the newspaper's name and the date at the top of the page."""
-    today = datetime.date.today().strftime("%A, %B %d, %Y")
+    today = datetime.date.today()
+    long_date = today.strftime("%A, %B %d, %Y")   # like "Saturday, December 05, 2026"
+    short_date = today.strftime("%a. %b. %d, %Y")  # like "Sat. Dec. 05, 2026"
 
     st.markdown(NEWSPAPER_STYLE, unsafe_allow_html=True)
     st.markdown(
@@ -274,7 +299,11 @@ def show_masthead():
     st.markdown('<div class="masthead">The Daily Slide</div>', unsafe_allow_html=True)
     st.markdown('<div class="motto">&ldquo;Every Slide Tells a Story&rdquo;</div>', unsafe_allow_html=True)
     st.markdown(
-        f'<div class="dateline"><span>Established 2026</span><span>{today}</span><span>Price Five Cents</span></div>',
+        '<div class="dateline-box"><div class="dateline">'
+        '<span><span class="long">Established 2026</span><span class="short">Est. 2026</span></span>'
+        f'<span><span class="long">{long_date}</span><span class="short">{short_date}</span></span>'
+        '<span><span class="long">Price Five Cents</span><span class="short">5 Cents</span></span>'
+        '</div></div>',
         unsafe_allow_html=True,
     )
 
