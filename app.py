@@ -177,6 +177,20 @@ NEWSPAPER_STYLE = """
     margin-bottom: 0.4em;
 }
 
+/* A big first letter that drops down into the first few lines. */
+.dropcap {
+    text-indent: 0;
+}
+.dropcap::first-letter {
+    float: left;
+    font-family: "Playfair Display", Georgia, serif;
+    font-weight: 900;
+    font-size: 4.6em;
+    line-height: 0.8;
+    padding: 6px 8px 0 0;
+    color: #1a1714;
+}
+
 /* A thin printed line between the columns of text.
    (Only on wide screens: on phones the columns stack on top of each other.) */
 @media (min-width: 640px) {
@@ -199,11 +213,18 @@ hr {
 """
 
 
-def show_text(paragraphs):
-    """Show a list of paragraphs in newspaper style."""
-    for paragraph in paragraphs:
+def show_text(paragraphs, drop_cap=False):
+    """Show a list of paragraphs in newspaper style.
+
+    If drop_cap is True, the first paragraph starts with a big letter.
+    """
+    for i in range(len(paragraphs)):
+        style = "article"
+        if drop_cap and i == 0:
+            style = "article dropcap"
         # html.escape makes characters like < and > show up correctly.
-        st.markdown(f'<div class="article">{html.escape(paragraph)}</div>', unsafe_allow_html=True)
+        text = html.escape(paragraphs[i])
+        st.markdown(f'<div class="{style}">{text}</div>', unsafe_allow_html=True)
 
 
 def show_message(message):
@@ -211,12 +232,13 @@ def show_message(message):
     st.markdown(f'<div class="article">{message}</div>', unsafe_allow_html=True)
 
 
-def show_section(slide, show_title=True):
+def show_section(slide, show_title=True, drop_cap=False):
     """Show one slide as one section of the article.
 
     The text is split into a left column and a right column,
     and the slide's images go in the middle column between them.
     If show_title is False, the slide's title is left out.
+    If drop_cap is True, the text starts with a big first letter.
     """
     if show_title and slide["title"] != "":
         st.markdown(f'<div class="subhead">{html.escape(slide["title"])}</div>', unsafe_allow_html=True)
@@ -235,7 +257,7 @@ def show_section(slide, show_title=True):
         left, right = st.columns(2)
 
     with left:
-        show_text(left_text)
+        show_text(left_text, drop_cap)
     with right:
         show_text(right_text)
 
@@ -276,10 +298,10 @@ def show_article(slides, byline):
     for image in slides[0]["images"]:
         st.image(image, width="stretch")
 
-    # The second slide's text starts the article. We leave out its title,
-    # because it is already the subheadline.
+    # The second slide's text starts the article, with a big drop cap.
+    # We leave out its title, because it is already the subheadline.
     if len(slides) > 1:
-        show_section(slides[1], show_title=False)
+        show_section(slides[1], show_title=False, drop_cap=True)
         st.divider()
 
     # Every slide after that becomes its own section of the article.
