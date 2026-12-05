@@ -2,7 +2,8 @@
 Slides to News
 --------------
 Upload a Google Slides deck (File > Download > Microsoft PowerPoint .pptx)
-and see it laid out as a newspaper article, which you can download as a web page.
+or a Word document (.docx) and see it laid out as a newspaper article,
+which you can download as a web page.
 
 Run it with:   streamlit run app.py
 """
@@ -12,12 +13,35 @@ import datetime
 import html
 
 import streamlit as st
+from docx import Document
+from docx.oxml.ns import qn
 from pptx import Presentation
 
 
 # ---------------------------------------------------------------------------
-# Part 1: Reading the PowerPoint file
+# Part 1: Reading the uploaded file
 # ---------------------------------------------------------------------------
+# Whether the user uploads a PowerPoint or a Word document, we turn it into
+# the same thing: a list of "slides". Each slide is a dictionary like this:
+#     {"title": "...", "text": ["paragraph", ...], "images": ["data:image/png;base64,...", ...]}
+# Part 2 then makes the newspaper page from that list.
+
+
+def make_image_data_url(image_type, image_bytes):
+    """Turn a picture into a "data URL" that can live inside a web page.
+
+    A data URL is the picture's bytes written as text, like
+    "data:image/png;base64,iVBORw0...". image_type is something like "image/png".
+    Returns an empty string for pictures that web browsers can't show.
+    """
+    # Web browsers can't show these two old Windows picture types.
+    if image_type in ["image/x-emf", "image/x-wmf"]:
+        return ""
+    image_text = base64.b64encode(image_bytes).decode("ascii")
+    return f"data:{image_type};base64,{image_text}"
+
+
+# --- Reading a PowerPoint file (.pptx) with python-pptx ---
 
 def get_slide_title(slide):
     """Return the title text of a slide, or an empty string if it has none."""
@@ -43,30 +67,19 @@ def get_slide_text(slide):
 
 
 def get_slide_images(slide):
-    """Return a list of the images on a slide, ready to put in a web page.
-
-    Each image is turned into a "data URL": the picture's bytes written as
-    text, so the picture can live inside the HTML page itself.
-    """
+    """Return a list of the images on a slide, as data URLs."""
     images = []
     for shape in slide.shapes:
         # Picture shapes have an "image" attribute that holds the picture.
         if hasattr(shape, "image"):
-            image_type = shape.image.content_type  # like "image/png"
-            # Web browsers can't show these two old Windows picture types.
-            if image_type in ["image/x-emf", "image/x-wmf"]:
-                continue
-            image_text = base64.b64encode(shape.image.blob).decode("ascii")
-            images.append(f"data:{image_type};base64,{image_text}")
+            url = make_image_data_url(shape.image.content_type, shape.image.blob)
+            if url != "":
+                images.append(url)
     return images
 
 
 def read_presentation(file):
-    """Read a .pptx file and return a list of slides.
-
-    Each slide is a dictionary like this:
-        {"title": "...", "text": ["paragraph", ...], "images": ["data:image/png;base64,...", ...]}
-    """
+    """Read a .pptx file and return a list of slides."""
     presentation = Presentation(file)
     slides = []
     for slide in presentation.slides:
@@ -76,6 +89,93 @@ def read_presentation(file):
             "images": get_slide_images(slide),
         })
     return slides
+
+
+# --- Reading a Word document (.docx) with python-docx ---
+# A Word document has no slides, so we split it into sections instead:
+#   - The paragraph in Word's "Title" style is the headline (like the first slide).
+#     If no paragraph uses that style, the first line of the document is the headline.
+#   - A paragraph in the "Subtitle" style is the subheadline, and the paragraphs
+#     before the first heading start the article (like the second slide).
+#   - Every heading ("Heading 1", "Heading 2", ...) starts a new section (like a new slide).
+
+
+def get_paragraph_images(paragraph, document):
+    """Return a list of the images inside a Word paragraph, as data URLs."""
+    images = []
+    # Inside the .docx file, each picture in a paragraph is an <a:blip> tag.
+    # Its "r:embed" id tells us where the picture's bytes are stored.
+    for blip in paragraph._element.xpath(".//a:blip"):
+        image_id = blip.get(qn("r:embed"))
+        if image_id is None:
+            continue
+        image_part = document.part.related_parts[image_id]
+        url = make_image_data_url(image_part.content_type, image_part.blob)
+        if url != "":
+            images.append(url)
+    return images
+
+
+def new_section(title):
+    """Return a new, empty section (shaped just like a slide)."""
+    return {"title": title, "text": [], "images": []}
+
+
+def read_word_document(file):
+    """Read a .docx file and return a list of sections, shaped like slides."""
+    document = Document(file)
+
+    # First, check whether any paragraph uses Word's "Title" style.
+    has_title_style = False
+    for paragraph in document.paragraphs:
+        if paragraph.style.name == "Title" and paragraph.text.strip() != "":
+            has_title_style = True
+
+    title_section = new_section("")  # like the first slide: just the headline
+    intro_section = new_section("")  # like the second slide: the start of the article
+    sections = [title_section, intro_section]
+    found_title = False
+
+    for paragraph in document.paragraphs:
+        text = paragraph.text.strip()
+        style = str(paragraph.style.name)
+
+        if text == "":
+            pass  # an empty line (it may still hold a picture, added below)
+        elif not found_title and (style == "Title" or not has_title_style):
+            title_section["title"] = text
+            found_title = True
+        elif style == "Subtitle":
+            intro_section["title"] = text
+        elif style.startswith("Heading"):
+            sections.append(new_section(text))
+        else:
+            sections[-1]["text"].append(text)
+
+        # Pictures belong to whichever section we are in right now.
+        sections[-1]["images"] = sections[-1]["images"] + get_paragraph_images(paragraph, document)
+
+    # Keep the title section, plus every other section that has something in it.
+    result = [title_section]
+    for section in sections[1:]:
+        if section["title"] != "" or len(section["text"]) > 0 or len(section["images"]) > 0:
+            result.append(section)
+
+    # A document with no words and no pictures has nothing to put in the paper.
+    if not found_title and len(result) == 1:
+        return []
+    return result
+
+
+def read_file(uploaded_file):
+    """Read an uploaded PowerPoint or Word file and return a list of slides."""
+    if uploaded_file.name.lower().endswith(".docx"):
+        return read_word_document(uploaded_file)
+    else:
+        return read_presentation(uploaded_file)
+
+
+# --- Finding the pull quote ---
 
 
 def split_into_sentences(paragraph):
@@ -507,12 +607,13 @@ st.sidebar.title("Slides to News")
 name = st.sidebar.text_input("1. Type your name for the byline")
 name = name.strip()
 
-# Step 2: the user uploads their slides.
-st.sidebar.write(
-    "2. In Google Slides, choose **File > Download > Microsoft PowerPoint (.pptx)**, "
-    "then upload the file here."
+# Step 2: the user uploads their slides or Word document.
+st.sidebar.write("2. Upload your slides (.pptx) or a Word document (.docx).")
+uploaded_file = st.sidebar.file_uploader("Upload your file", type=["pptx", "docx"])
+st.sidebar.caption(
+    "**Google Slides:** choose **File > Download > Microsoft PowerPoint (.pptx)** first.  \n"
+    "**Apple Pages:** choose **File > Export To > Word…** first, then upload the .docx file."
 )
-uploaded_file = st.sidebar.file_uploader("Upload your slides", type=["pptx"])
 
 # The masthead is always at the top of the page.
 st.markdown(NEWSPAPER_STYLE, unsafe_allow_html=True)
@@ -522,26 +623,27 @@ show_html(make_masthead_html())
 if name == "":
     show_message("Type your name in the sidebar so we can put it on your article.")
 elif uploaded_file is None:
-    show_message("Now upload a PowerPoint file in the sidebar to turn it into a newspaper article.")
+    show_message("Now upload a PowerPoint or Word file in the sidebar to turn it into a newspaper article.")
 else:
-    # Reading the file can fail if it isn't really a PowerPoint file
+    # Reading the file can fail if it isn't really a PowerPoint or Word file
     # (for example, a renamed photo or a broken download). "try" lets us
     # catch that problem and show a friendly message instead of crashing.
     try:
-        slides = read_presentation(uploaded_file)
+        slides = read_file(uploaded_file)
     except Exception:
         slides = None
 
     if slides is None:
         st.error(
-            "Sorry, we couldn't read that file. Please make sure it is a PowerPoint (.pptx) file. "
-            "In Google Slides, choose **File > Download > Microsoft PowerPoint (.pptx)**, "
-            "then upload the file you get."
+            "Sorry, we couldn't read that file. Please make sure it is a PowerPoint (.pptx) "
+            "or Word (.docx) file. In Google Slides, choose **File > Download > Microsoft "
+            "PowerPoint (.pptx)**. In Apple Pages, choose **File > Export To > Word…**. "
+            "Then upload the file you get."
         )
     elif len(slides) == 0:
         st.error(
-            "That PowerPoint file doesn't have any slides in it, so there's nothing to put in the paper. "
-            "Add some slides and try again!"
+            "That file doesn't have any slides or writing in it, so there's nothing to put in the paper. "
+            "Add some and try again!"
         )
     else:
         # Build the article once...
@@ -569,6 +671,8 @@ with st.sidebar.expander("About Slides to News"):
         """
 Slides to News turns a slide deck into a front-page newspaper story.
 
+You can upload a slide deck (.pptx) or a Word document (.docx).
+
 **How to export your deck from Google Slides**
 
 1. Open your presentation in Google Slides.
@@ -577,6 +681,9 @@ Slides to News turns a slide deck into a front-page newspaper story.
 4. Your browser saves a `.pptx` file, usually in your **Downloads** folder.
 5. Upload that file in step 2 above.
 
+**Using Apple Pages?** Choose **File > Export To > Word…**, save the
+`.docx` file, and upload that.
+
 **How your slides become a story**
 
 - The first slide's title is the big headline.
@@ -584,5 +691,13 @@ Slides to News turns a slide deck into a front-page newspaper story.
 - Every slide after the first becomes a section of the article,
   with its pictures placed between the columns of text.
 - The longest sentence becomes a pull quote.
+
+**How a Word document becomes a story**
+
+- The paragraph in the **Title** style is the headline
+  (or the first line, if nothing uses that style).
+- A paragraph in the **Subtitle** style is the subheadline.
+- Each **heading** starts a new section of the article.
+- Paragraphs and pictures go into the section they appear in.
 """
     )

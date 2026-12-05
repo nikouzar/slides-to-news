@@ -1,12 +1,12 @@
 # Slides to News
 
-Turn a Google Slides deck into the front page of an old-fashioned newspaper.
+Turn a Google Slides deck or a Word document into the front page of an old-fashioned newspaper.
 
 **Try it live:** [daily-slide-nikou.streamlit.app](https://daily-slide-nikou.streamlit.app)
 
 Slides to News is a small [Streamlit](https://streamlit.io) web app written in Python.
-You type your name, upload a slide deck exported from Google Slides, and the app lays
-your slides out as a newspaper story in *The Daily Slide*. It has a headline, a byline,
+You type your name and upload a slide deck exported from Google Slides (`.pptx`) or a
+Word document (`.docx`). The app lays it out as a newspaper story in *The Daily Slide*. It has a headline, a byline,
 columns of text with your pictures between them, a drop cap and a pull quote. You can
 download the finished page as a web page to keep.
 
@@ -18,12 +18,17 @@ computer science (CS 1) course.
 ## How to use it
 
 1. **Type your name** in the sidebar. It becomes the byline ("By Your Name").
-2. **Export your deck from Google Slides** as a PowerPoint file:
-   1. Open your presentation in Google Slides.
-   2. Click the **File** menu at the top left.
-   3. Choose **Download**, then **Microsoft PowerPoint (.pptx)**.
-   4. Your browser saves a `.pptx` file, usually in your **Downloads** folder.
-3. **Upload the `.pptx` file** in the sidebar. Your newspaper appears right away.
+2. **Get your file ready.** Use either of these:
+   - **A Google Slides deck**, exported as a PowerPoint file:
+     1. Open your presentation in Google Slides.
+     2. Click the **File** menu at the top left.
+     3. Choose **Download**, then **Microsoft PowerPoint (.pptx)**.
+     4. Your browser saves a `.pptx` file, usually in your **Downloads** folder.
+   - **A Word document** (`.docx`) from Microsoft Word or Google Docs
+     (in Google Docs, choose **File > Download > Microsoft Word (.docx)**).
+     **Using Apple Pages?** Choose **File > Export To > Word…** first and save the `.docx`
+     file. The app reminds you of this under the upload box.
+3. **Upload the file** in the sidebar. Your newspaper appears right away.
 4. **Click "Download newspaper"** in the sidebar to save the page as an `.html` file.
    Open it in any web browser to see it again later.
 
@@ -46,6 +51,25 @@ once it has both a name and a file.
 
 Any other text on the first slide, such as its subtitle, is not used.
 
+## How a Word document becomes a story
+
+A Word document has no slides, so the app splits it into sections and treats each section
+like a slide.
+
+| From your Word document                                  | On the newspaper page                          |
+| -------------------------------------------------------- | ---------------------------------------------- |
+| The paragraph in the **Title** style                     | The big **headline**                           |
+| The first line, if no paragraph uses the Title style     | The big **headline**                           |
+| A paragraph in the **Subtitle** style                    | The smaller **subheadline**                    |
+| Paragraphs before the first heading                      | The start of the article, with the **drop cap** |
+| Each **heading** (Heading 1, Heading 2, ...)             | A new **section**, with the heading as its title |
+| Paragraphs under a heading                               | That section's text, split into two **columns** |
+| Pictures                                                 | Placed **between the columns** of the section they appear in |
+| The longest sentence                                     | The **pull quote**                             |
+
+If there is no Subtitle and no text between the headline and the first heading, that
+first heading becomes the subheadline instead, just as a second slide's title would.
+
 ## Features
 
 - **Masthead.** Every page starts with the newspaper's name, *The Daily Slide*, in a
@@ -55,9 +79,13 @@ Any other text on the first slide, such as its subtitle, is not used.
   and Old Standard TT from Google Fonts), an off-white paper background that darkens
   toward the edges, thin printed lines between columns, double rules between sections,
   and faded black-and-white photos.
-- **Headline, subheadline and byline** taken from the first two slides and your name.
-- **Columns with pictures between them.** Each slide's text is split into two columns,
-  with the slide's pictures in a middle column.
+- **PowerPoint or Word.** Upload a `.pptx` slide deck or a `.docx` Word document. Both
+  turn into the same kind of newspaper article. The upload box has a note for Google
+  Slides and Apple Pages users on how to export the right kind of file.
+- **Headline, subheadline and byline** taken from the first two slides (or the Word
+  document's Title and Subtitle) and your name.
+- **Columns with pictures between them.** Each slide's (or section's) text is split into
+  two columns, with its pictures in a middle column.
 - **Drop cap.** The first letter of the article is large and drops down into the first
   lines, like a printed newspaper.
 - **Pull quote.** The app finds the longest sentence in the article and shows it in
@@ -69,11 +97,12 @@ Any other text on the first slide, such as its subtitle, is not used.
   and all, as one `.html` file named after the headline, such as
   `local-robot-wins-spelling-bee.html`. The pictures are stored inside the file, so
   nothing else needs to be kept with it.
-- **Friendly error messages.** If the uploaded file can't be read as a PowerPoint (a
-  renamed file or a broken download), or if the PowerPoint has no slides, the app
-  explains what went wrong instead of crashing.
+- **Friendly error messages.** If the uploaded file can't be read as a PowerPoint or Word
+  file (a renamed file or a broken download), or if it has no slides or writing in it,
+  the app explains what went wrong instead of crashing.
 - **About section.** A collapsible "About Slides to News" section at the bottom of the
-  sidebar repeats the Google Slides export steps and how slides become a story.
+  sidebar repeats the Google Slides and Apple Pages export steps, and explains how slides
+  and Word documents become a story.
 
 ## Run it on your own computer
 
@@ -106,7 +135,7 @@ this way.
 | File                     | What it is                                                         |
 | ------------------------ | ------------------------------------------------------------------ |
 | `app.py`                 | The whole app                                                      |
-| `requirements.txt`       | The Python packages the app needs (`streamlit`, `python-pptx`)     |
+| `requirements.txt`       | The Python packages the app needs (`streamlit`, `python-pptx`, `python-docx`) |
 | `.streamlit/config.toml` | The app's theme: paper colors and serif fonts                      |
 | `README.md`              | This file                                                          |
 
@@ -114,14 +143,19 @@ this way.
 
 `app.py` is split into three parts, in the order the program runs.
 
-**Part 1: Reading the PowerPoint file** uses
-[python-pptx](https://python-pptx.readthedocs.io) to read the uploaded file.
+**Part 1: Reading the uploaded file** turns either kind of file into the same thing: a
+list of dictionaries, one per slide, like `{"title": ..., "text": [...], "images": [...]}`.
 
-- `get_slide_title`, `get_slide_text` and `get_slide_images` each pull one kind of thing
-  out of a slide. Pictures become "data URLs", which store the picture as text so it can
-  live inside a web page.
-- `read_presentation` turns the file into a list of dictionaries, one per slide:
-  `{"title": ..., "text": [...], "images": [...]}`.
+- `make_image_data_url` turns a picture into a "data URL", which stores the picture as
+  text so it can live inside a web page.
+- PowerPoint files are read with [python-pptx](https://python-pptx.readthedocs.io).
+  `get_slide_title`, `get_slide_text` and `get_slide_images` each pull one kind of thing
+  out of a slide, and `read_presentation` builds the list of slides.
+- Word documents are read with [python-docx](https://python-docx.readthedocs.io).
+  `read_word_document` goes through the paragraphs in order, uses each paragraph's
+  style (Title, Subtitle, Heading) to decide where it goes, and starts a new section at
+  each heading. `get_paragraph_images` finds the pictures inside a paragraph.
+- `read_file` looks at the file name and calls the right reader.
 - `split_into_sentences` and `find_longest_sentence` find the sentence for the pull quote,
   using loops over letters, paragraphs and slides.
 
@@ -148,11 +182,14 @@ dictionaries, `for` loops, `range`, string building with f-strings, `if` / `elif
 
 - Only a slide's title, its text boxes and its pictures are used. Tables, charts, speaker
   notes, and shapes grouped together in Google Slides are skipped.
+- In Word documents, only ordinary paragraphs, headings and pictures are used. Tables,
+  text boxes, headers, footers and footnotes are skipped.
 - Pictures in old Windows formats (EMF and WMF) are skipped, because web browsers can't
   show them.
 - Sentences are split at every `.`, `!` and `?`, so text like "Dr. Smith" or "3.5" can
   be cut in the wrong place when choosing the pull quote.
 - The fonts load from Google Fonts, so they need an internet connection. Without one, the
   page falls back to Georgia.
-- The upload box only accepts files whose names end in `.pptx`. Older `.ppt` files and
-  other file types are refused by Streamlit before the app sees them.
+- The upload box only accepts files whose names end in `.pptx` or `.docx`. Older `.ppt`
+  and `.doc` files, `.pages` files and other file types are refused by Streamlit before
+  the app sees them.
