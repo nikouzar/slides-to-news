@@ -72,46 +72,119 @@ def read_presentation(file):
 # Part 2: Showing the newspaper page
 # ---------------------------------------------------------------------------
 
-# A little CSS to make the page look like a newspaper.
+# CSS that makes the page look like an old printed newspaper.
+# The fonts come from Google Fonts:
+#   UnifrakturMaguntia - the blackletter font for the newspaper's name
+#   Playfair Display   - a bold serif font for headlines
+#   Old Standard TT    - a classic serif font for the article text
 NEWSPAPER_STYLE = """
 <style>
+@import url('https://fonts.googleapis.com/css2?family=UnifrakturMaguntia&family=Playfair+Display:ital,wght@0,700;0,900;1,400&family=Old+Standard+TT:ital,wght@0,400;0,700;1,400&display=swap');
+
+/* Off-white paper, a little darker at the edges like old newsprint. */
+.stApp {
+    background-color: #f3ecd9;
+    background-image: radial-gradient(ellipse at center, #f7f1e1 40%, #e8dcc0 100%);
+    color: #2a2520;
+}
+.stApp header {
+    background: transparent;
+}
+.main .block-container, [data-testid="stMainBlockContainer"] {
+    max-width: 1100px;
+}
+
+/* The top strip with the volume, date and price. */
+.ear {
+    display: flex;
+    justify-content: space-between;
+    font-family: "Old Standard TT", Georgia, serif;
+    font-size: 0.8em;
+    text-transform: uppercase;
+    letter-spacing: 0.1em;
+    color: #2a2520;
+}
 .masthead {
-    font-family: "Old English Text MT", "UnifrakturMaguntia", Georgia, serif;
-    font-size: 3.5em;
-    text-align: center;
-    margin-bottom: 0;
-}
-.dateline {
-    font-family: Georgia, serif;
-    text-align: center;
-    border-top: 3px double black;
-    border-bottom: 3px double black;
-    padding: 4px;
-    margin-bottom: 20px;
-}
-.headline {
-    font-family: Georgia, "Times New Roman", serif;
-    font-size: 2.8em;
-    font-weight: bold;
-    text-align: center;
+    font-family: "UnifrakturMaguntia", "Old English Text MT", serif;
+    font-size: 5em;
     line-height: 1.1;
+    text-align: center;
+    color: #1a1714;
+    border-top: 4px solid #1a1714;
+    border-bottom: 1px solid #1a1714;
+    padding-top: 10px;
 }
-.byline {
-    font-family: Georgia, serif;
+.motto {
+    font-family: "Old Standard TT", Georgia, serif;
     font-style: italic;
     text-align: center;
-    margin-bottom: 20px;
+    margin-top: 4px;
 }
-.article {
-    font-family: Georgia, "Times New Roman", serif;
-    font-size: 1.05em;
-    text-align: justify;
-    margin-bottom: 1em;
+.dateline {
+    display: flex;
+    justify-content: space-between;
+    font-family: "Old Standard TT", Georgia, serif;
+    font-size: 0.85em;
+    text-transform: uppercase;
+    letter-spacing: 0.08em;
+    border-top: 3px double #1a1714;
+    border-bottom: 3px double #1a1714;
+    padding: 4px 2px;
+    margin-bottom: 24px;
+}
+.headline {
+    font-family: "Playfair Display", Georgia, serif;
+    font-size: 3.2em;
+    font-weight: 900;
+    text-align: center;
+    line-height: 1.05;
+    color: #1a1714;
+}
+.byline {
+    font-family: "Old Standard TT", Georgia, serif;
+    font-variant: small-caps;
+    letter-spacing: 0.05em;
+    text-align: center;
+    border-top: 1px solid #1a1714;
+    border-bottom: 1px solid #1a1714;
+    width: 40%;
+    margin: 12px auto 24px auto;
+    padding: 2px;
 }
 .subhead {
-    font-family: Georgia, serif;
-    font-weight: bold;
-    font-size: 1.3em;
+    font-family: "Playfair Display", Georgia, serif;
+    font-weight: 700;
+    font-size: 1.5em;
+    text-align: center;
+    margin: 10px 0;
+}
+.article {
+    font-family: "Old Standard TT", Georgia, serif;
+    font-size: 1.05em;
+    line-height: 1.5;
+    text-align: justify;
+    hyphens: auto;
+    text-indent: 1.5em;
+    margin-bottom: 0.4em;
+}
+
+/* A thin printed line between the columns of text.
+   (Only on wide screens: on phones the columns stack on top of each other.) */
+@media (min-width: 640px) {
+    [data-testid="stColumn"] + [data-testid="stColumn"] {
+        border-left: 1px solid #9c917b;
+        padding-left: 1em;
+    }
+}
+
+/* Black-and-white photos with a slightly faded, yellowed look. */
+[data-testid="stImage"] img {
+    filter: grayscale(100%) sepia(25%) contrast(1.1);
+    border: 1px solid #1a1714;
+    border-radius: 0;
+}
+hr {
+    border-top: 3px double #1a1714 !important;
 }
 </style>
 """
@@ -152,14 +225,25 @@ def show_section(slide):
         show_text(right_text)
 
 
-def show_article(slides, byline):
-    """Show the whole newspaper page."""
+def show_masthead():
+    """Show the newspaper's name and the date at the top of the page."""
     today = datetime.date.today().strftime("%A, %B %d, %Y")
 
     st.markdown(NEWSPAPER_STYLE, unsafe_allow_html=True)
+    st.markdown(
+        '<div class="ear"><span>Vol. I &mdash; No. 1</span><span>Late Edition</span></div>',
+        unsafe_allow_html=True,
+    )
     st.markdown('<div class="masthead">The Daily Slide</div>', unsafe_allow_html=True)
-    st.markdown(f'<div class="dateline">{today}</div>', unsafe_allow_html=True)
+    st.markdown('<div class="motto">&ldquo;Every Slide Tells a Story&rdquo;</div>', unsafe_allow_html=True)
+    st.markdown(
+        f'<div class="dateline"><span>Established 2026</span><span>{today}</span><span>Price Five Cents</span></div>',
+        unsafe_allow_html=True,
+    )
 
+
+def show_article(slides, byline):
+    """Show the headline, byline and article text for the slides."""
     # The first slide's title is the headline.
     headline = slides[0]["title"]
     if headline == "":
@@ -190,9 +274,13 @@ st.sidebar.write(
 )
 uploaded_file = st.sidebar.file_uploader("Upload your slides", type=["pptx"])
 
+show_masthead()
+
 if uploaded_file is None:
-    st.title("Slides to News")
-    st.write("Upload a PowerPoint file in the sidebar to turn it into a newspaper article.")
+    st.markdown(
+        '<div class="article">Upload a PowerPoint file in the sidebar to turn it into a newspaper article.</div>',
+        unsafe_allow_html=True,
+    )
 else:
     slides = read_presentation(uploaded_file)
 
