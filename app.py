@@ -561,3 +561,28 @@ else:
             mime="text/html",
             on_click="ignore",
         )
+
+# The About section goes at the bottom of the sidebar.
+st.sidebar.divider()
+with st.sidebar.expander("About Slides to News"):
+    st.markdown(
+        """
+Slides to News turns a slide deck into a front-page newspaper story.
+
+**How to export your deck from Google Slides**
+
+1. Open your presentation in Google Slides.
+2. Click the **File** menu at the top left.
+3. Choose **Download**, then **Microsoft PowerPoint (.pptx)**.
+4. Your browser saves a `.pptx` file, usually in your **Downloads** folder.
+5. Upload that file in step 2 above.
+
+**How your slides become a story**
+
+- The first slide's title is the big headline.
+- The second slide's title is the smaller subheadline.
+- Every slide after the first becomes a section of the article,
+  with its pictures placed between the columns of text.
+- The longest sentence becomes a pull quote.
+"""
+    )
