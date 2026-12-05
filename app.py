@@ -104,9 +104,16 @@ NEWSPAPER_STYLE = """
     letter-spacing: 0.1em;
     color: #2a2520;
 }
+/* The newspaper's name always stays on one line. Its size is the smaller of
+   5em and a share of the box's width (1cqi is 1% of the box's width),
+   so it shrinks on phones and stays big on wide screens. */
+.masthead-box {
+    container-type: inline-size;
+}
 .masthead {
     font-family: "UnifrakturMaguntia", "Old English Text MT", serif;
-    font-size: 5em;
+    font-size: min(5em, 14cqi);
+    white-space: nowrap;
     line-height: 1.1;
     text-align: center;
     color: #1a1714;
@@ -296,7 +303,7 @@ def show_masthead():
         '<div class="ear"><span>Vol. I &mdash; No. 1</span><span>Late Edition</span></div>',
         unsafe_allow_html=True,
     )
-    st.markdown('<div class="masthead">The Daily Slide</div>', unsafe_allow_html=True)
+    st.markdown('<div class="masthead-box"><div class="masthead">The Daily Slide</div></div>', unsafe_allow_html=True)
     st.markdown('<div class="motto">&ldquo;Every Slide Tells a Story&rdquo;</div>', unsafe_allow_html=True)
     st.markdown(
         '<div class="dateline-box"><div class="dateline">'
