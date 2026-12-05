@@ -68,6 +68,35 @@ def read_presentation(file):
     return slides
 
 
+def split_into_sentences(paragraph):
+    """Split a paragraph into a list of sentences.
+
+    A sentence ends with a period, an exclamation mark or a question mark.
+    """
+    sentences = []
+    current = ""
+    for letter in paragraph:
+        current = current + letter
+        if letter in ".!?":
+            sentences.append(current.strip())
+            current = ""
+    # Keep any words left over after the last . ! or ?
+    if current.strip() != "":
+        sentences.append(current.strip())
+    return sentences
+
+
+def find_longest_sentence(slides):
+    """Return the longest sentence in the article's text (every slide after the first)."""
+    longest = ""
+    for slide in slides[1:]:
+        for paragraph in slide["text"]:
+            for sentence in split_into_sentences(paragraph):
+                if len(sentence) > len(longest):
+                    longest = sentence
+    return longest
+
+
 # ---------------------------------------------------------------------------
 # Part 2: Showing the newspaper page
 # ---------------------------------------------------------------------------
@@ -207,6 +236,21 @@ NEWSPAPER_STYLE = """
     margin-bottom: 0.4em;
 }
 
+/* A pull quote: a sentence from the article, shown big between thick rules. */
+.pullquote {
+    font-family: "Playfair Display", Georgia, serif;
+    font-style: italic;
+    font-size: 1.8em;
+    line-height: 1.3;
+    text-align: center;
+    color: #1a1714;
+    border-top: 4px solid #1a1714;
+    border-bottom: 4px solid #1a1714;
+    width: 80%;
+    margin: 24px auto;
+    padding: 16px 8px;
+}
+
 /* A big first letter that drops down into the first few lines. */
 .dropcap {
     text-indent: 0;
@@ -292,6 +336,14 @@ def show_section(slide, show_title=True, drop_cap=False):
         show_text(right_text)
 
 
+def show_pull_quote(quote):
+    """Show a sentence in big letters between thick lines, like a newspaper pull quote."""
+    st.markdown(
+        f'<div class="pullquote">&ldquo;{html.escape(quote)}&rdquo;</div>',
+        unsafe_allow_html=True,
+    )
+
+
 def show_masthead():
     """Show the newspaper's name and the date at the top of the page."""
     today = datetime.date.today()
@@ -334,16 +386,25 @@ def show_article(slides, byline):
     for image in slides[0]["images"]:
         st.image(image, width="stretch")
 
-    # The second slide's text starts the article, with a big drop cap.
-    # We leave out its title, because it is already the subheadline.
-    if len(slides) > 1:
-        show_section(slides[1], show_title=False, drop_cap=True)
-        st.divider()
+    # Every slide after the first becomes a section of the article.
+    article_slides = slides[1:]
 
-    # Every slide after that becomes its own section of the article.
-    for slide in slides[2:]:
-        show_section(slide)
-        st.divider()
+    # The pull quote goes after the section in the middle of the article.
+    quote = find_longest_sentence(slides)
+    middle = (len(article_slides) - 1) // 2
+
+    for i in range(len(article_slides)):
+        if i == 0:
+            # The second slide's text starts the article, with a big drop cap.
+            # We leave out its title, because it is already the subheadline.
+            show_section(article_slides[i], show_title=False, drop_cap=True)
+        else:
+            show_section(article_slides[i])
+
+        if i == middle and quote != "":
+            show_pull_quote(quote)
+        else:
+            st.divider()
 
 
 # ---------------------------------------------------------------------------
