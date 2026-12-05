@@ -140,6 +140,15 @@ NEWSPAPER_STYLE = """
     line-height: 1.05;
     color: #1a1714;
 }
+.subheadline {
+    font-family: "Playfair Display", Georgia, serif;
+    font-style: italic;
+    font-size: 1.6em;
+    text-align: center;
+    line-height: 1.2;
+    margin-top: 8px;
+    color: #2a2520;
+}
 .byline {
     font-family: "Old Standard TT", Georgia, serif;
     font-variant: small-caps;
@@ -202,13 +211,14 @@ def show_message(message):
     st.markdown(f'<div class="article">{message}</div>', unsafe_allow_html=True)
 
 
-def show_section(slide):
+def show_section(slide, show_title=True):
     """Show one slide as one section of the article.
 
     The text is split into a left column and a right column,
     and the slide's images go in the middle column between them.
+    If show_title is False, the slide's title is left out.
     """
-    if slide["title"] != "":
+    if show_title and slide["title"] != "":
         st.markdown(f'<div class="subhead">{html.escape(slide["title"])}</div>', unsafe_allow_html=True)
 
     # Split the paragraphs into two halves.
@@ -254,14 +264,26 @@ def show_article(slides, byline):
     if headline == "":
         headline = "Untitled Story"
     st.markdown(f'<div class="headline">{html.escape(headline)}</div>', unsafe_allow_html=True)
+
+    # The second slide's title is a smaller subheadline under the headline.
+    if len(slides) > 1 and slides[1]["title"] != "":
+        subheadline = slides[1]["title"]
+        st.markdown(f'<div class="subheadline">{html.escape(subheadline)}</div>', unsafe_allow_html=True)
+
     st.markdown(f'<div class="byline">By {html.escape(byline)}</div>', unsafe_allow_html=True)
 
     # The first slide's pictures (if any) go right under the headline.
     for image in slides[0]["images"]:
         st.image(image, width="stretch")
 
-    # Every other slide becomes a section of the article.
-    for slide in slides[1:]:
+    # The second slide's text starts the article. We leave out its title,
+    # because it is already the subheadline.
+    if len(slides) > 1:
+        show_section(slides[1], show_title=False)
+        st.divider()
+
+    # Every slide after that becomes its own section of the article.
+    for slide in slides[2:]:
         show_section(slide)
         st.divider()
 
