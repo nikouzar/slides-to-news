@@ -197,6 +197,11 @@ def show_text(paragraphs):
         st.markdown(f'<div class="article">{html.escape(paragraph)}</div>', unsafe_allow_html=True)
 
 
+def show_message(message):
+    """Show a short message on the page in the newspaper's style."""
+    st.markdown(f'<div class="article">{message}</div>', unsafe_allow_html=True)
+
+
 def show_section(slide):
     """Show one slide as one section of the article.
 
@@ -268,32 +273,30 @@ def show_article(slides, byline):
 st.set_page_config(page_title="Slides to News", layout="wide")
 
 st.sidebar.title("Slides to News")
+
+# Step 1: the user types their name for the byline.
+name = st.sidebar.text_input("1. Type your name for the byline")
+name = name.strip()
+
+# Step 2: the user uploads their slides.
 st.sidebar.write(
-    "In Google Slides, choose **File > Download > Microsoft PowerPoint (.pptx)**, "
+    "2. In Google Slides, choose **File > Download > Microsoft PowerPoint (.pptx)**, "
     "then upload the file here."
 )
 uploaded_file = st.sidebar.file_uploader("Upload your slides", type=["pptx"])
 
+
 show_masthead()
 
-if uploaded_file is None:
-    st.markdown(
-        '<div class="article">Upload a PowerPoint file in the sidebar to turn it into a newspaper article.</div>',
-        unsafe_allow_html=True,
-    )
+# Only make the article once we have both a name and a file.
+if name == "":
+    show_message("Type your name in the sidebar so we can put it on your article.")
+elif uploaded_file is None:
+    show_message("Now upload a PowerPoint file in the sidebar to turn it into a newspaper article.")
 else:
     slides = read_presentation(uploaded_file)
 
     if len(slides) == 0:
         st.error("That file has no slides in it.")
     else:
-        # Use the text under the title on the first slide (the subtitle) as the
-        # byline, but let the user change it.
-        first_slide_text = slides[0]["text"]
-        if len(first_slide_text) > 0:
-            default_byline = first_slide_text[0]
-        else:
-            default_byline = "Staff Writer"
-        byline = st.sidebar.text_input("Byline", default_byline)
-
-        show_article(slides, byline)
+        show_article(slides, name)
